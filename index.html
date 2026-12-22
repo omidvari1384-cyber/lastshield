@@ -1,0 +1,229 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>گنبد آهنین: آخرین سپر</title>
+<meta name="claude:search" content="بازی سه‌بعدی فارسی دفاع هوایی در دو مرحله. بازیکن با لمس رادار، رهگیر، سپر و حالت اضطراری از شهر ساحلی محافظت می‌کند. Iron Dome: Last Shield.">
+<link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;700;900&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#071018;--pan:rgba(10,30,38,.74);--line:#2b6f6a;--cy:#4fe3d8;--tx:#e6f4ef;--red:#ff4d55;--or:#ffa13d;--gr:#6f9a58}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent;user-select:none}
+html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--tx);font-family:Vazirmatn,Tahoma,sans-serif}
+canvas#g{position:fixed;inset:0;touch-action:none}
+#hud,#scr{position:fixed;inset:0;padding:calc(env(safe-area-inset-top,0px) + 8px) 8px calc(env(safe-area-inset-bottom,0px) + 8px)}
+#hud{pointer-events:none;display:none}
+.p{background:var(--pan);border:1px solid var(--line);border-radius:4px;backdrop-filter:blur(6px);padding:6px 10px;font-size:12px}
+#top{display:flex;justify-content:space-between;gap:6px;text-align:center}
+#top b{display:block;font-size:16px;color:var(--cy)}
+#msg{margin:6px auto;width:fit-content;max-width:100%;text-align:center;border-color:var(--or)}
+#msg:empty{display:none}
+#bot{position:absolute;right:8px;left:8px;bottom:calc(env(safe-area-inset-bottom,0px) + 8px);display:flex;justify-content:space-between;align-items:flex-end;gap:8px}
+#rad{width:140px;height:140px;border-radius:50%;border:2px solid var(--line);pointer-events:auto;direction:ltr}
+#info{margin-bottom:4px;max-width:160px}
+#btns{display:flex;flex-direction:column;gap:6px;pointer-events:auto;width:140px}
+button{font:700 14px Vazirmatn,Tahoma,sans-serif;color:var(--tx);background:var(--pan);border:1px solid var(--cy);border-radius:4px;padding:10px;cursor:pointer;position:relative;overflow:hidden}
+button:disabled{opacity:.45}
+#fire{background:#8c2028;border-color:var(--red);font-size:19px;padding:18px}
+button i{position:absolute;bottom:0;right:0;height:3px;background:var(--or)}
+#scr{display:flex;overflow:auto;background:linear-gradient(transparent,rgba(4,12,18,.9))}
+#card{margin:auto auto 4vh;width:min(420px,100%);display:flex;flex-direction:column;gap:10px;text-align:center}
+h1{font-size:40px;font-weight:900;line-height:1.3}
+h1 small{display:block;font-size:20px;color:var(--cy)}
+#card p{font-size:14px;line-height:2;text-align:justify;text-align-last:center}
+input[type=range]{width:100%}
+</style>
+</head>
+<body>
+<canvas id="g"></canvas>
+<div id="hud">
+<div id="top"></div>
+<div id="msg" class="p"></div>
+<div id="bot">
+<div id="btns">
+<button id="fire">شلیک رهگیر</button>
+<button id="shield">سپر دفاعی<i></i></button>
+<button id="emg"></button>
+<button id="cam">تغییر دوربین</button>
+<button id="pau">توقف</button>
+</div>
+<div><div id="info" class="p"></div><canvas id="rad" width="280" height="280"></canvas></div>
+</div>
+</div>
+<div id="scr"><div id="card"></div></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const $=id=>document.getElementById(id),fa=n=>Math.round(n).toLocaleString('fa-IR',{useGrouping:false}),R=(a,b)=>a+Math.random()*(b-a);
+if(!window.THREE){$('card').innerHTML='<p>موتور سه‌بعدی بارگذاری نشد. اینترنت را بررسی و صفحه را دوباره باز کنید.</p>';throw 0}
+const T=THREE,V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z);
+let Q=1,sfxV=.7,musV=.4;
+const ren=new T.WebGLRenderer({canvas:$('g'),antialias:true,powerPreference:'high-performance'});
+const scene=new T.Scene(),cam=new T.PerspectiveCamera(55,1,1,1500);
+const hemi=new T.HemisphereLight(0xffc9a0,0x1a2430,.9),sun=new T.DirectionalLight(0xff9a60,.9);
+sun.position.set(-100,60,-80);scene.add(hemi,sun);sun.position.multiplyScalar(2);ren.shadowMap.enabled=true;sun.shadow.bias=-.001;sun.shadow.mapSize.set(1024,1024);Object.assign(sun.shadow.camera,{left:-180,right:180,top:180,bottom:-180,far:700});
+let scale=1;
+function size(){sun.castShadow=Q==2;ren.setPixelRatio(Math.min(devicePixelRatio,[.8,1.3,2][Q])*scale);ren.setSize(innerWidth,innerHeight);cam.aspect=innerWidth/innerHeight;cam.fov=cam.aspect<1?78:52;cam.updateProjectionMatrix()}
+addEventListener('resize',size);size();
+
+/* مدل‌ها */
+const mats={},M=(c,e)=>mats[c+'_'+e]||(mats[c+'_'+e]=new T.MeshLambertMaterial({color:c,emissive:e||0}));
+function mesh(g,c,x,y,z,p=scene,e){const m=new T.Mesh(g,M(c,e));m.position.set(x,y,z);p.add(m);return m}
+const box=(w,h,d,c,x,y,z,p,e)=>mesh(new T.BoxGeometry(w,h,d),c,x,y,z,p,e);
+const cyl=(a,b,h,c,x,y,z,p,e,s=10)=>mesh(new T.CylinderGeometry(a,b,h,s),c,x,y,z,p,e);
+function group(x,y,z,p=scene){const g=new T.Group();g.position.set(x,y,z);p.add(g);return g}
+function truck(x,z){const g=group(x,0,z);box(6,1.2,13,0x39482f,0,2,0,g);box(6,3.2,3.6,0x51663f,0,4,5,g);box(5.4,1.2,.2,0x223844,0,4.6,6.9,g,0x14404a);
+for(const s of[-3,3])for(const w of[-4,0,4.5]){cyl(1.3,1.3,1,0x111418,s,1.3,w,g).rotation.z=Math.PI/2;cyl(.5,.5,1.1,0x777f70,s,1.3,w,g).rotation.z=Math.PI/2}return g}
+const launchers=[-38,0,38].map(x=>{const g=truck(x,52);const h=group(0,3.5,-2,g);box(5.6,3.8,7,0x657a4c,0,1.6,0,h);
+for(let i=0;i<4;i++)for(let j=0;j<3;j++)cyl(.55,.55,.3,0x0a0d0c,-2+i*1.33,.5+j*1.15,-3.6,h).rotation.x=Math.PI/2;
+g.head=h;h.rotation.x=.2;return g});
+const radarT=truck(-64,46),dish=group(0,8,-2,radarT);cyl(.6,.9,5,0x777f70,0,5,-2,radarT);
+box(9,6,.8,0x55684a,0,2,0,dish);for(let i=-3;i<4;i++)box(.15,5.6,.2,0x4fe3d8,i*1.2,2,-.5,dish,0x125a55);
+const hq=group(62,0,48);box(20,8,12,0x46525a,0,4,0,hq);box(12,3,8,0x333d44,0,9.5,0,hq);
+for(let i=-3;i<4;i++)box(2,2.2,.3,0x1a5f66,i*2.7,4.5,6.1,hq,0x1f8f8a);
+for(let i=0;i<8;i++)box(2-i*.2,.3,2-i*.2,0xaab4b8,6,11+i*1.6,0,hq);cyl(.15,.15,14,0xaab4b8,6,17,0,hq);
+const beacon=mesh(new T.SphereGeometry(.7,8,8),0xff3333,6,24.5,0,hq,0xff2222);
+const c2=cyl(3,0,1,0xcccccc,-6,13,0,hq);c2.rotation.x=-.9;
+for(const x of[20,-20])truck(x,68).scale.setScalar(.6);
+
+/* شهر */
+function tex(w,h,fn){const c=document.createElement('canvas');c.width=w;c.height=h;fn(c.getContext('2d'));return new T.CanvasTexture(c)}
+const win=tex(64,128,g=>{g.fillStyle='#000';g.fillRect(0,0,64,128);for(let x=4;x<60;x+=10)for(let y=4;y<124;y+=9){g.fillStyle=Math.random()<.4?(Math.random()<.7?'#ffd58a':'#9fe8ff'):'#0b1218';g.fillRect(x,y,6,5)}});
+const bmat=new T.MeshLambertMaterial({color:0x53606e,emissive:0xffffff,emissiveMap:win,emissiveIntensity:.75});
+const tops=[],city=new T.InstancedMesh(new T.BoxGeometry(1,1,1),bmat,230),o=new T.Object3D();
+for(let i=0;i<230;i++){let x,z;do{x=R(-150,150);z=R(-110,30)}while(Math.abs(x%30)<6||Math.abs(z%28)<6);
+const tall=i<30,h=tall?R(30,55):R(6,20);o.position.set(x,h/2,z);o.scale.set(R(5,9),h,R(5,9));o.updateMatrix();city.setMatrixAt(i,o.matrix);if(tall)tops.push(x,h+1,z)}
+scene.add(city);
+box(700,1,240,0x1b222a,0,-.6,30);box(700,1,500,0x123445,0,-1,-340);
+for(let x=-150;x<=150;x+=30)box(4,.2,140,0x2c333b,x,0,-40);
+for(let z=-84;z<=28;z+=28)box(310,.2,4,0x2c333b,0,.05,z);
+for(let i=0;i<6;i++){cyl(4,4,9,0x6b6f74,105+i%3*14,4,45+(i>2)*16);cyl(1,1.4,24,0x8a5a4a,-110-i*9,12,55)}
+scene.traverse(m=>{if(m.isMesh)m.castShadow=m.receiveShadow=true});
+function points(n,fn,c,s){const a=[];for(let i=0;i<n;i++)a.push(...fn(i));const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(a,3));const p=new T.Points(g,new T.PointsMaterial({color:c,size:s,fog:false}));scene.add(p);return p}
+points(220,i=>[-150+(i%11)*30+3,3,R(-110,30)],0xffc46b,1.6);points(30,i=>tops.slice(i*3,i*3+3),0xff4444,2.4);
+const cars=points(80,i=>[R(-155,155),.8,-84+(i%5)*28+(i%2?1:-1)],0xfff2c0,1.5);
+const beams=[-120,-25,110].map(x=>{const g=new T.ConeGeometry(14,190,12,1,true);g.translate(0,-95,0);g.rotateX(Math.PI);const m=new T.Mesh(g,new T.MeshBasicMaterial({color:0x9fd8ff,transparent:true,opacity:.07,blending:T.AdditiveBlending,depthWrite:false,side:T.DoubleSide}));m.position.set(x,0,-60);scene.add(m);return m});
+const flash=new T.PointLight(0xff8a2a,0,220);scene.add(flash);let shake=0;
+const stars=points(500,()=>{const a=R(0,7),r=R(500,800);return[Math.cos(a)*r,R(60,600),Math.sin(a)*r]},0xdfeaff,2);
+const rain=points(900,()=>[R(-200,200),R(0,200),R(-200,150)],0x86a8c8,.7);
+const moon=mesh(new T.SphereGeometry(20,20,20),0xdde6ff,180,230,-600,scene,0xbfc9e8);moon.material.fog=false;
+const glow=tex(64,64,g=>{const r=g.createRadialGradient(32,32,2,32,32,32);r.addColorStop(0,'#fff');r.addColorStop(.4,'rgba(255,255,255,.5)');r.addColorStop(1,'transparent');g.fillStyle=r;g.fillRect(0,0,64,64)});
+function sprite(add){const s=new T.Sprite(new T.SpriteMaterial({map:glow,transparent:true,depthWrite:false,blending:add?T.AdditiveBlending:T.NormalBlending}));s.visible=false;scene.add(s);return s}
+for(let i=0;i<14;i++){const s=sprite();s.visible=true;s.position.set(R(-450,450),R(130,230),R(-500,-300));s.scale.set(R(120,220),R(25,50),1);s.material.opacity=.18}
+function sky(night){scene.background=tex(2,256,g=>{const r=g.createLinearGradient(0,0,0,256);(night?['#02040c','#0a1630','#1d2c4a']:['#1d2f5c','#a5557a','#ffa25c']).forEach((c,i)=>r.addColorStop([0,.45,.68][i],c));g.fillStyle=r;g.fillRect(0,0,2,256)});
+scene.fog=new T.Fog(night?0x141f36:0x8a5a68,250,800);hemi.color.set(night?0x6f8ccc:0xffc9a0);sun.color.set(night?0x8fa8ff:0xff9a60);sun.intensity=night?.5:.9;stars.visible=moon.visible=night;rain.visible=night}
+sky(false);
+const dome=new T.Mesh(new T.SphereGeometry(125,24,12,0,7,0,Math.PI/2),new T.MeshBasicMaterial({color:0x4fe3d8,wireframe:true,transparent:true,opacity:.28}));dome.position.z=-25;dome.visible=false;scene.add(dome);
+
+/* ذرات */
+const pool=Array.from({length:450},()=>sprite(true)),smoke=Array.from({length:120},()=>sprite());let pi=0,si=0;
+function puff(p,c,s,life,vel,grow=0,dark){const a=dark?smoke:pool,n=[60,120][Q>0?1:0],m=dark?a[si=(si+1)%n]:a[pi=(pi+1)%[150,300,450][Q]];
+m.visible=true;m.position.copy(p);m.material.color.set(c);m.scale.set(s,s,1);m.u={l:life,m:life,v:vel||V(),g:grow}}
+function boom(p,s=1){flash.position.copy(p);flash.intensity=3*s;shake=Math.min(2,shake+s*.6);puff(p,0xffffff,22*s,.18);puff(p,0xff8a2a,12*s,.6,V(),40*s);for(let i=0;i<8+Q*10;i++)puff(p,i%2?0xffc04a:0xff4a1a,R(2,5)*s,R(.4,1.1),V(R(-1,1),R(-1,1),R(-1,1)).multiplyScalar(30*s));
+for(let i=0;i<4;i++)puff(p,0x222226,8*s,2.2,V(R(-4,4),R(1,6),R(-4,4)),8,true);snd('boom',Math.min(1,s))}
+
+/* صدا */
+let ac,sfx,mus;
+function audio(){if(ac){ac.resume();return}const A=window.AudioContext||window.webkitAudioContext;if(!A)return;ac=new A();sfx=ac.createGain();mus=ac.createGain();sfx.connect(ac.destination);mus.connect(ac.destination);vol();
+const n=ac.createBufferSource(),b=ac.createBuffer(1,ac.sampleRate*2,ac.sampleRate),d=b.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;
+n.buffer=b;n.loop=true;const f=ac.createBiquadFilter(),g=ac.createGain();f.frequency.value=220;g.gain.value=.08;n.connect(f).connect(g).connect(sfx);n.start();let k=0;
+setInterval(()=>{const ch=[[110,165,262],[87,131,220],[98,147,247],[82,123,196]][k++%4];ch.forEach(h=>tone(h,3.8,'triangle',.11,mus));tone(55,.5,'sine',.3,mus)},3600)}
+function vol(){if(ac){sfx.gain.value=sfxV;mus.gain.value=musV}}
+function tone(f,d,type,v,out=sfx,to){if(!ac)return;const t=ac.currentTime,s=ac.createOscillator(),g=ac.createGain();s.type=type;s.frequency.setValueAtTime(f,t);if(to)s.frequency.exponentialRampToValueAtTime(to,t+d);g.gain.setValueAtTime(.001,t);g.gain.linearRampToValueAtTime(v,t+Math.min(d/4,.5));g.gain.exponentialRampToValueAtTime(.001,t+d);s.connect(g).connect(out);s.start(t);s.stop(t+d)}
+function snd(k,v=1){({ping:()=>tone(1250,.25,'sine',.07),alarm:()=>[0,500,1000].forEach(t=>setTimeout(()=>tone(440,.45,'sawtooth',.1,sfx,880),t)),
+ui:()=>tone(660,.1,'square',.07),arm:()=>tone(200,.3,'square',.06,sfx,500),launch:()=>tone(700,.7,'sawtooth',.14,sfx,80),boom:()=>{tone(130,.9,'sawtooth',.4*v,sfx,28);tone(70,1.2,'sine',.5*v,sfx,25)},
+win:()=>[523,659,784,1047].forEach((f,i)=>setTimeout(()=>tone(f,1,'triangle',.25),i*220)),lose:()=>[392,330,262,196].forEach((f,i)=>setTimeout(()=>tone(f,1,'triangle',.25),i*300))})[k]()}
+
+/* اهداف */
+const TY={rocket:{n:'راکت',s:17,d:6,hp:1,pt:100},sd:{n:'پهپاد کوچک',s:11,d:4,hp:1,pt:80},bd:{n:'پهپاد بزرگ',s:9,d:10,hp:2,pt:200},jet:{n:'هواگرد تهاجمی',s:19,d:12,hp:2,pt:250},fast:{n:'هدف پرسرعت',s:30,d:8,hp:1,pt:180}};
+const ZN=['غربی','مرکزی','شرقی'];
+function model(k){const g=group(0,0,0),f=new T.Group();g.add(f);const cone=(r,h,c,z,e)=>{const m=cyl(0,r,h,c,0,0,z,f,e);m.rotation.x=Math.PI/2;return m},tube=(r,h,c)=>{cyl(r,r,h,c,0,0,0,f).rotation.x=Math.PI/2};
+if(k=='rocket'){tube(.8,6,0xb9bfc4);cone(.8,2,0xd23b3b,4,0x551111);box(3.4,.2,1.4,0xd23b3b,0,0,-2.6,f);box(.2,3.4,1.4,0xd23b3b,0,0,-2.6,f)}
+else if(k=='sd'||k=='bd'){box(2,1,3,k=='sd'?0x2f3336:0x6a5f48,0,0,0,f);box(9,.2,1.4,0x444a4f,0,0,0,f);g.props=[-4,4].map(x=>box(3,.1,.4,0xdddddd,x,.6,0,f));box(3,.2,1,0x444a4f,0,0,-2.6,f);if(k=='bd')f.scale.setScalar(1.7)}
+else if(k=='jet'){tube(1,8,0x78838f);cone(1,3,0x56606a,5.5);box(10,.3,2.6,0x626d78,0,0,-1,f);box(.3,2.4,1.8,0x626d78,0,1.4,-3.4,f);box(4,.2,1.4,0x626d78,0,0,-3.6,f);f.scale.setScalar(1.3)}
+else{cone(1.4,8,0xb45cff,0,0x4a1888);box(5,.2,2,0x6b3aa8,0,0,-3,f)}
+f.scale.multiplyScalar(1.35);return g}
+
+/* وضعیت بازی */
+let S={state:'menu'},en=[],shots=[],sel=null,cm=0,sweep=0,clock=0,last=performance.now(),frames=0,ft=0,hudT=0;
+const card=$('card');
+function screen(html,btns){$('scr').style.display='flex';$('hud').style.display='none';card.innerHTML=html;btns.forEach(([t,f])=>{const b=document.createElement('button');b.textContent=t;b.onclick=()=>{audio();snd('ui');f()};card.appendChild(b)})}
+function menu(){clear();sky(false);S={state:'menu'};screen('<h1>گنبد آهنین<small>آخرین سپر</small></h1>',[['شروع بازی',()=>brief(1,0)],['تنظیمات گرافیک',gfx],['تنظیمات صدا',sndSet],['درباره بازی',()=>screen('<p>بازی آرکید و کاملاً تخیلی دفاع هوایی در دو مرحله. هیچ‌یک از مکانیک‌ها شبیه‌سازی سامانه‌های واقعی نیست. روی رادار هدف را لمس کنید و شلیک کنید. صفحه‌کلید: فاصله برای شلیک، اس برای سپر، ای برای اضطرار، سی برای دوربین.</p>',[['بازگشت',menu]])]])}
+function gfx(){screen('<h1><small>کیفیت گرافیک</small></h1>',[...['پایین','متوسط','بالا'].map((n,i)=>[n+(i==Q?' ✓':''),()=>{Q=i;scale=1;size();pool.concat(smoke).forEach(p=>p.visible=false);gfx()}]),['بازگشت',menu]])}
+function sndSet(){screen('<h1><small>صدا</small></h1><label>صدای بازی<input id="v1" type="range" max="1" step=".05"></label><label>موسیقی<input id="v2" type="range" max="1" step=".05"></label>',[['بازگشت',menu]]);$('v1').value=sfxV;$('v2').value=musV;$('v1').oninput=e=>{sfxV=+e.target.value;vol()};$('v2').oninput=e=>{musV=+e.target.value;vol()}}
+function brief(n,score){clear();sky(n==2);S={state:'brief'};screen(n==1?'<h1><small>مرحله اول</small>نخستین هشدار</h1><p>شهر ساحلی در وضعیت هشدار است. رادار را فعال کنید، تهدیدها را بررسی کنید و با مصرف حساب‌شده‌ی رهگیرها از سه منطقه‌ی شهر محافظت کنید. مدت مأموریت: هشت دقیقه.</p>':'<h1><small>مرحله دوم</small>حمله نهایی</h1><p>شب شده و باران می‌بارد. موج‌های سنگین‌تر، هم‌زمان به سه منطقه حمله می‌کنند. سپر و دو بار حالت اضطراری در اختیار شماست. مدت مأموریت: نه دقیقه و نیم.</p>',[['آغاز مأموریت',()=>start(n,score)],['منوی اصلی',menu]])}
+function clear(){en.concat(shots).forEach(e=>scene.remove(e.m));en=[];shots=[];sel=null;dome.visible=false}
+function start(n,score){clear();S={state:'play',n,t:0,len:n==1?480:570,z:[100,100,100],ammo:n==1?30:45,score,base:score,radar:n==2,sh:0,shc:0,em:0,emn:n,next:3,wave:0,cd:0,kill:0,hit:0,used:0,auto:0};
+$('scr').style.display='none';$('hud').style.display='block';say(n==1?'برای آغاز، دکمه‌ی فعال‌سازی رادار را بزنید':'حمله نهایی آغاز شد');$('fire').textContent=S.radar?'شلیک رهگیر':'فعال‌سازی رادار'}
+let mt;function say(t){$('msg').textContent=t;clearTimeout(mt);mt=setTimeout(()=>$('msg').textContent='',4000)}
+function spawn(){const p=S.t/S.len,r=Math.random();let k=r<.4?'rocket':r<.62?'sd':r<.78?'bd':r<.9?'jet':'fast';if(S.n==1&&p<.25&&k!='rocket')k='sd';if(S.n==1&&p<.5&&(k=='jet'||k=='fast'))k='rocket';
+const m=model(k),a=R(-1.1,1.1),z=Math.random()*3|0;m.position.set(Math.sin(a)*270,R(55,115),-Math.cos(a)*270);const to=V((z-1)*65+R(-20,20),4,R(-70,10));m.lookAt(to);
+en.push({m,k,z,to,hp:TY[k].hp,sp:TY[k].s*(S.n==1?.75:.9),pend:0});snd('ping')}
+function fire(){if(S.state!='play')return;if(!S.radar){S.radar=true;$('fire').textContent='شلیک رهگیر';snd('arm');say('رادار فعال شد. هدف‌ها را روی رادار لمس کنید');return}
+if(S.cd>0)return;let e=sel&&en.includes(sel)&&sel.pend<sel.hp?sel:en.filter(x=>x.pend<x.hp).sort((a,b)=>a.m.position.distanceTo(a.to)/a.sp-b.m.position.distanceTo(b.to)/b.sp)[0];
+if(!e)return say('هدفی برای رهگیری وجود ندارد');if(S.ammo<=0)return say('رهگیر تمام شده؛ منتظر تأمین مجدد بمانید');S.ammo--;S.used++;S.cd=.45;launch(e)}
+function launch(e){const l=launchers[(e.m.position.x<-40)?0:(e.m.position.x>40?2:1)];l.head.rotation.x=.85;const m=group(l.position.x,9,l.position.z);cyl(.35,.35,3,0xffffff,0,0,0,m,0x88ffff);e.pend++;shots.push({m,e,v:V(R(-12,12),75,-15),age:0});snd('launch');for(let i=0;i<8;i++)puff(m.position,0xbbbbbb,5,1.5,V(R(-8,8),R(-2,4),R(-8,8)),6,true)}
+function kill(e,quiet){scene.remove(e.m);en.splice(en.indexOf(e),1);if(sel==e)sel=null;if(!quiet){S.score+=TY[e.k].pt;S.kill++}}
+function shield(){if(S.state!='play'||!S.radar||S.shc>0)return;S.sh=8;S.shc=50;dome.visible=true;snd('arm');say('سپر دفاعی فعال شد')}
+function emg(){if(S.state!='play'||!S.radar||S.emn<1||S.em>0)return;S.emn--;S.em=12;snd('alarm');say('حالت اضطراری: پدافند خودکار و زمان آهسته');for(const l of launchers)boom(l.position.clone().setY(12),.3)}
+function finish(win){S.state='end';S.win=win;clear();const health=(S.z[0]+S.z[1]+S.z[2])/3;if(win)S.score+=Math.round(health*20+S.ammo*30);snd(win?'win':'lose');dome.visible=false;
+const n=S.n,sc=S.score,base=S.base,rank=health>80?'فرمانده برجسته':health>50?'فرمانده کارآزموده':'بقا در لحظه‌ی آخر';
+setTimeout(()=>{if(S.state!='end')return;const rep=`<p>سلامت شهر: ${fa(health)}٪<br>هدف‌های منهدم‌شده: ${fa(S.kill)}<br>اصابت به شهر: ${fa(S.hit)}<br>رهگیر مصرف‌شده: ${fa(S.used)}<br>امتیاز: ${fa(sc)}</p>`;
+if(!win)screen('<h1><small>مأموریت شکست خورد</small>شهر آسیب دید</h1>'+rep,[['تلاش دوباره',()=>start(n,base)],['منوی اصلی',menu]]);
+else if(n==1)screen('<h1><small>مرحله اول کامل شد</small>'+rank+'</h1>'+rep,[['ادامه به مرحله دوم',()=>brief(2,sc)],['منوی اصلی',menu]]);
+else screen('<h1><small>شهر نجات یافت</small>'+rank+'</h1>'+rep+'<p>'+(health>60?'چراغ‌های شهر روشن ماند و آتش‌بازی پیروزی آسمان شب را پر کرد.':'شهر زخمی است، اما ایستاده. سپیده‌دم بازسازی آغاز می‌شود.')+'</p>',[['شروع دوباره',()=>brief(1,0)],['منوی اصلی',menu]])},4500)}
+
+/* کنترل */
+$('fire').onclick=()=>{audio();fire()};$('shield').onclick=shield;$('emg').onclick=emg;$('cam').onclick=()=>{cm=(cm+1)%3};
+$('pau').onclick=()=>{if(S.state!='play')return;S.state='pause';screen('<h1><small>بازی متوقف است</small></h1>',[['ادامه',()=>{S.state='play';$('scr').style.display='none';$('hud').style.display='block'}],['منوی اصلی',menu]])};
+document.addEventListener('visibilitychange',()=>{if(ac)document.hidden?ac.suspend():ac.resume();if(document.hidden&&S.state=='play')$('pau').onclick()});
+const rpos=p=>[140+p.x*.48,200+p.z*.48*.92];
+$('rad').onpointerdown=ev=>{const r=ev.target.getBoundingClientRect(),x=(ev.clientX-r.left)*280/r.width,y=(ev.clientY-r.top)*280/r.height;let best=60;for(const e of en){const[a,b]=rpos(e.m.position),d=Math.hypot(a-x,b-y);if(d<best){best=d;sel=e}}snd('ui')};
+addEventListener('keydown',e=>{if(e.code=='Space'){e.preventDefault();if(!e.repeat)fire()}if(e.code=='KeyS')shield();if(e.code=='KeyE')emg();if(e.code=='KeyC')cm=(cm+1)%3});
+const ring=mesh(new T.RingGeometry(5,6,24),0xffa13d,0,0,0,scene,0xffa13d);ring.material.side=T.DoubleSide;
+
+function radar(){const g=$('rad').getContext('2d');g.fillStyle='#062320';g.fillRect(0,0,280,280);g.strokeStyle='#2b6f6a';g.lineWidth=2;for(const r of[45,90,135]){g.beginPath();g.arc(140,140,r,0,7);g.stroke()}
+if(!S.radar)return;g.strokeStyle='#4fe3d8';for(let i=0;i<12;i++){g.globalAlpha=1-i/12;g.beginPath();g.moveTo(140,140);g.lineTo(140+Math.cos(sweep-i*.05)*140,140+Math.sin(sweep-i*.05)*140);g.stroke()}g.globalAlpha=1;
+g.fillStyle='#6f9a58';for(let i=0;i<3;i++){const[x,y]=rpos(V((i-1)*65,0,-30));g.fillRect(x-7,y-7,14,14)}
+for(const e of en){const[x,y]=rpos(e.m.position);g.fillStyle=e==sel?'#fff':e.m.position.distanceTo(e.to)<100?'#ff4d55':'#ffa13d';g.beginPath();g.arc(x,y,e==sel?10:7,0,7);g.fill()}}
+function hud(){const left=Math.max(0,S.len-S.t),calm=S.t%60>48;
+$('top').innerHTML=`<div class="p">زمان<b>${fa(left/60|0)}:${fa(left%60|0).padStart(2,'۰')}</b></div><div class="p">سلامت شهر<b>${fa((S.z[0]+S.z[1]+S.z[2])/3)}٪</b><span dir="ltr">${S.z.map(fa).join(' | ')}</span></div><div class="p">رهگیر<b>${fa(S.ammo)}</b></div><div class="p">امتیاز<b>${fa(S.score)}</b></div>`;
+$('info').innerHTML=sel?`<b>${TY[sel.k].n}</b><br>منطقه ${ZN[sel.z]}<br>زمان تا برخورد: ${fa(sel.m.position.distanceTo(sel.to)/sel.sp)} ثانیه<br>مقاومت: ${fa(sel.hp)}`:`رادار: ${S.radar?'فعال':'خاموش'}<br>هدف‌ها: ${fa(en.length)}<br>وضعیت: ${calm?'آرامش و تأمین':'درگیری'}`;
+$('shield').disabled=S.shc>0;$('shield').firstElementChild.style.width=(1-S.shc/50)*100+'%';$('emg').textContent='حالت اضطراری ('+fa(S.emn)+')';$('emg').disabled=S.emn<1||S.em>0}
+
+function update(dt){S.t+=dt;S.cd-=dt;S.shc=Math.max(0,S.shc-dt);if(S.sh>0&&(S.sh-=dt)<=0)dome.visible=false;
+let k=1;if(S.em>0){S.em-=dt;k=.45;S.auto-=dt;if(S.auto<0){const e=en.find(x=>x.pend<x.hp);if(e){launch(e);S.auto=.35}}}
+const w=S.t/60|0;if(w>S.wave){S.wave=w;S.ammo+=S.n==1?14:26;snd('alarm');say('تأمین مجدد رسید. موج '+fa(w+1)+' در راه است')}
+if((S.next-=dt*k)<0&&S.t%60<48&&S.t<S.len-8){spawn();const p=S.t/S.len;S.next=S.n==1?7-3*p:4.2-2*p;if(S.n==2&&p>.6&&Math.random()<.25)S.next=.6}
+for(let i=en.length-1;i>=0;i--){const e=en[i],p=e.m.position,d=V().subVectors(e.to,p),L=d.length();p.addScaledVector(d.normalize(),e.sp*dt*k);
+if(e.m.props)e.m.props.forEach(r=>r.rotation.y+=dt*40);if(Math.random()<.5&&(e.k=='rocket'||e.k=='fast'||e.k=='jet'))puff(p,e.k=='fast'?0xc070ff:0xff7a30,3,.6);
+if(S.sh>0&&p.distanceTo(dome.position)<126){boom(p.clone(),.9);kill(e)}
+else if(L<4){boom(p.clone(),1.6);S.z[e.z]=Math.max(0,S.z[e.z]-TY[e.k].d);S.hit++;say('اصابت در منطقه '+ZN[e.z]);kill(e,true)}}
+for(let i=shots.length-1;i>=0;i--){const s=shots[i],p=s.m.position;s.age+=dt;const alive=en.includes(s.e);
+if(alive){const d=V().subVectors(s.e.m.position,p),L=d.length();s.v.lerp(d.normalize().multiplyScalar(190),Math.min(1,dt*(1.5+s.age*5)));
+if(L<7){boom(p.clone(),.7);if(--s.e.hp<1)kill(s.e);else say('اصابت؛ یک رهگیر دیگر لازم است');s.e.pend--;scene.remove(s.m);shots.splice(i,1);continue}}
+p.addScaledVector(s.v,dt);s.m.quaternion.setFromUnitVectors(V(0,1,0),s.v.clone().normalize());puff(p,0x7ff5ff,2.6,.45);
+if(s.age>6||(!alive&&s.age>1.5)){boom(p.clone(),.3);scene.remove(s.m);shots.splice(i,1)}}
+if(S.z[0]+S.z[1]+S.z[2]<60||S.z.includes(0)&&S.z.filter(v=>v<=0).length>1)finish(false);else if(S.t>=S.len)finish(true)}
+
+function loop(now){requestAnimationFrame(loop);const raw=(now-last)/1000,dt=Math.min(raw,.05);last=now;clock+=dt;
+frames++;ft+=raw;if(ft>3){if(frames/ft<30&&scale>.6){scale-=.15;size()}frames=ft=0}
+if(S.state=='pause')return;
+if(S.state=='play')update(dt);
+dish.rotation.y+=S.radar||S.state!='play'?dt*2:0;sweep+=dt*2.4;beacon.visible=clock%1<.5;
+for(const l of launchers)l.head.rotation.x+=(.2-l.head.rotation.x)*dt;
+for(const m of pool.concat(smoke))if(m.visible){const u=m.u;if((u.l-=dt)<=0){m.visible=false;continue}m.position.addScaledVector(u.v,dt);m.scale.addScalar(u.g*dt);m.material.opacity=u.l/u.m}
+if(rain.visible){rain.position.y-=dt*90;if(rain.position.y<-60)rain.position.y=0}
+if(S.state=='end'){if(S.win&&Math.random()<dt*3)boom(V(R(-100,100),R(60,110),R(-90,0)),R(.5,1));if(!S.win)puff(V(R(-90,90),R(5,30),R(-70,0)),Math.random()<.5?0xff6a1a:0x883010,R(8,16),1,V(0,8,0))}
+const port=cam.aspect<1;
+if(S.state=='play'){const c=[[0,port?95:70,port?175:145],[-135,75,85],[0,22,95]][cm];cam.position.lerp(V(...c),dt*3);cam.lookAt(0,cm==2?38:25,-40)}
+else{const a=Math.sin(clock*.12)*.9;cam.position.set(Math.sin(a)*160,65,Math.cos(a)*160);cam.lookAt(0,port?5:20,-20)}
+ring.visible=!!(sel&&en.includes(sel)&&S.state=='play');if(ring.visible){ring.position.copy(sel.m.position);ring.quaternion.copy(cam.quaternion)}
+if(S.state=='play'&&(hudT-=dt)<0){hudT=.08;hud();radar()}
+flash.intensity*=Math.pow(.02,dt);shake*=Math.pow(.04,dt);if(S.state=='play'){cam.position.x+=R(-shake,shake);cam.position.y+=R(-shake,shake)}
+const ca=cars.geometry.attributes.position;for(let i=0;i<80;i++){const x=ca.getX(i)+(i%2?18:-18)*dt;ca.setX(i,x>155?-155:x<-155?155:x)}ca.needsUpdate=true;
+beams.forEach((b,i)=>{b.visible=rain.visible;b.rotation.set(Math.cos(clock*.35+i)*.3,0,Math.sin(clock*.5+i*2)*.5)});
+ren.render(scene,cam)}
+menu();requestAnimationFrame(loop);
+</script>
+</body>
+</html>
